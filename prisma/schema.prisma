@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum FlockStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum EggCategory {
+  UTUH
+  PECAH
+  REJECT
+}
+
+model Farm {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String   @db.VarChar(150)
+  code       String   @unique @db.VarChar(60)
+  timezone   String   @default("Asia/Jakarta") @db.VarChar(80)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user       User?
+  flocks     PoultryFlock[]
+  feedTypes  FeedType[]
+  records    DailyRecord[]
+  feedUsages FeedUsage[]
+  harvests   EggHarvest[]
+
+  @@map("farms")
+}
+
+model User {
+  id               String            @id @default(uuid()) @db.Uuid
+  farmId           String            @unique @map("farm_id") @db.Uuid
+  name             String            @db.VarChar(100)
+  email            String            @unique @db.VarChar(320)
+  passwordHash     String            @map("password_hash") @db.Text
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  farm             Farm              @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  sessions         Session[]
+  characterProfile CharacterProfile?
+  dailyRecords     DailyRecord[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash") @db.Char(64)
+  userAgent String?  @map("user_agent") @db.VarChar(500)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model AuthLoginAttempt {
+  keyHash       String    @id @map("key_hash") @db.Char(64)
+  attempts      Int       @default(0)
+  lastAttemptAt DateTime  @map("last_attempt_at") @db.Timestamptz(3)
+  lockedUntil   DateTime? @map("locked_until") @db.Timestamptz(3)
+
+  @@index([lockedUntil])
+  @@map("auth_login_attempts")
+}
+
+model CharacterProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @map("user_id") @db.Uuid
+  displayName    String   @map("display_name") @db.VarChar(32)
+  skinTone       String   @default("warm") @map("skin_tone") @db.VarChar(30)
+  hairStyle      String   @default("short") @map("hair_style") @db.VarChar(30)
+  hairColor      String   @default("black") @map("hair_color") @db.VarChar(30)
+  topColor       String   @default("forest") @map("top_color") @db.VarChar(30)
+  trouserColor   String   @default("navy") @map("trouser_color") @db.VarChar(30)
+  bootColor      String   @default("brown") @map("boot_color") @db.VarChar(30)
+  headwear       String   @default("straw-hat") @db.VarChar(30)
+  catalogVersion Int      @default(1) @map("catalog_version")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("character_profiles")
+}
+
+model PoultryFlock {
+  id                String       @id @default(uuid()) @db.Uuid
+  farmId            String       @map("farm_id") @db.Uuid
+  code              String       @db.VarChar(60)
+  name              String       @db.VarChar(150)
+  startDate         DateTime     @map("start_date") @db.Date
+  initialPopulation BigInt       @map("initial_population")
+  arrivalAgeWeek    Int          @default(13) @map("arrival_age_week")
+  location          String       @db.VarChar(255)
+  status            FlockStatus  @default(ACTIVE)
+  closedAt          DateTime?    @map("closed_at") @db.Date
+  closureReason     String?      @map("closure_reason") @db.Text
+  notes             String?      @db.Text
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  farm              Farm         @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  dailyRecords      DailyRecord[]
+
+  @@unique([farmId, code])
+  @@unique([id, farmId])
+  @@index([farmId, status])
+  @@map("poultry_flocks")
+}
+
+model FeedType {
+  id         String      @id @default(uuid()) @db.Uuid
+  farmId     String      @map("farm_id") @db.Uuid
+  code       String      @db.VarChar(60)
+  name       String      @db.VarChar(150)
+  isActive   Boolean     @default(true) @map("is_active")
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  farm       Farm        @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  feedUsages FeedUsage[]
+
+  @@unique([farmId, code])
+  @@unique([farmId, name])
+  @@unique([id, farmId])
+  @@index([farmId, isActive])
+  @@map("feed_types")
+}
+
+model DailyRecord {
+  id        String       @id @default(uuid()) @db.Uuid
+  farmId    String       @map("farm_id") @db.Uuid
+  flockId   String       @map("flock_id") @db.Uuid
+  recordDate DateTime    @map("record_date") @db.Date
+  mortality BigInt       @default(0)
+  notes     String?      @db.Text
+  createdBy String       @map("created_by") @db.Uuid
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  farm      Farm         @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  flock     PoultryFlock @relation(fields: [flockId, farmId], references: [id, farmId], onDelete: Restrict)
+  creator   User         @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  feeds     FeedUsage[]
+  eggs      EggHarvest[]
+
+  @@unique([flockId, recordDate])
+  @@unique([id, farmId])
+  @@index([farmId, recordDate])
+  @@map("daily_records")
+}
+
+model FeedUsage {
+  id            String      @id @default(uuid()) @db.Uuid
+  farmId        String      @map("farm_id") @db.Uuid
+  dailyRecordId String      @map("daily_record_id") @db.Uuid
+  feedTypeId    String      @map("feed_type_id") @db.Uuid
+  morningKg     Decimal     @default(0) @map("morning_kg") @db.Decimal(14, 3)
+  noonKg        Decimal     @default(0) @map("noon_kg") @db.Decimal(14, 3)
+  eveningKg     Decimal     @default(0) @map("evening_kg") @db.Decimal(14, 3)
+  quantityKg    Decimal     @map("quantity_kg") @db.Decimal(14, 3)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  farm          Farm        @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  dailyRecord   DailyRecord @relation(fields: [dailyRecordId, farmId], references: [id, farmId], onDelete: Cascade)
+  feedType      FeedType    @relation(fields: [feedTypeId, farmId], references: [id, farmId], onDelete: Restrict)
+
+  @@unique([dailyRecordId, feedTypeId])
+  @@index([farmId])
+  @@map("feed_usages")
+}
+
+model EggHarvest {
+  id             String       @id @default(uuid()) @db.Uuid
+  farmId         String       @map("farm_id") @db.Uuid
+  dailyRecordId  String       @map("daily_record_id") @db.Uuid
+  eggCategory    EggCategory  @map("egg_category")
+  weightKg       Decimal      @default(0) @map("weight_kg") @db.Decimal(14, 3)
+  quantityPieces BigInt       @default(0) @map("quantity_pieces")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  farm           Farm         @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  dailyRecord    DailyRecord  @relation(fields: [dailyRecordId, farmId], references: [id, farmId], onDelete: Cascade)
+
+  @@unique([dailyRecordId, eggCategory])
+  @@index([farmId])
+  @@map("egg_harvests")
+}
